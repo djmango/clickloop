@@ -72,6 +72,7 @@ Sequence options:
   --hotkey KEY         Run the sequence once per key press instead of repeating.
                        The hotkey also passes through to the focused app.
   --list-keys          Print every key name and stop.
+  --diagnose           Print whether the stop key can be heard (macOS permissions), then stop.
 
 Other:
   --dry-run            Print the actions, send no input.
@@ -132,6 +133,7 @@ pub fn parse_args(args: &[String]) -> Result<Outcome, String> {
                 index += 1;
             }
             "--list-keys" => return Ok(Outcome::ListKeys),
+            "--diagnose" => return Ok(Outcome::Diagnose),
             "--duration" | "--delay" | "--start-delay" | "--count" | "--actions" | "--stop-key"
             | "--hotkey" | "--confirm-keys" => {
                 let value = match args.get(index + 1) {
@@ -186,6 +188,8 @@ pub fn parse_args(args: &[String]) -> Result<Outcome, String> {
 pub enum Outcome {
     Help,
     ListKeys,
+    /// Print the permission state and exit.
+    Diagnose,
     Run(Options),
 }
 
@@ -273,6 +277,10 @@ pub fn run() -> i32 {
         }
         Ok(Outcome::ListKeys) => {
             list_keys();
+            return 0;
+        }
+        Ok(Outcome::Diagnose) => {
+            print!("{}", platform::diagnose());
             return 0;
         }
         Ok(Outcome::Run(options)) => options,
@@ -388,16 +396,17 @@ fn run_with(options: Options) -> i32 {
         listener_handle = Some(platform::spawn_listener(Arc::clone(&listener)));
         // Give the tap a moment to install before the banner claims it works.
         std::thread::sleep(Duration::from_millis(150));
-        if trigger_key.is_some() && !listener_alive(&listener_handle) {
-            note(
-                "Warning: the hotkey listener is unavailable. Give your terminal Accessibility \
-                 and Input Monitoring permissions, then try again.",
-            );
-        } else if !listener_alive(&listener_handle) {
-            note(
-                "Warning: the stop key is not available. Give your terminal Accessibility and \
-                 Input Monitoring. Control-C and Enter still stop the script.",
-            );
+        if !listener_alive(&listener_handle) {
+            let what = if trigger_key.is_some() {
+                "the hotkey"
+            } else {
+                "the stop key"
+            };
+            note(&format!(
+                "Warning: {what} cannot be heard, so it will not work with another window \
+                 focused. Control-C and Enter still stop the script."
+            ));
+            print!("{}", platform::diagnose());
         }
     }
 

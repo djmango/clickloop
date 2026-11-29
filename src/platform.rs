@@ -125,8 +125,52 @@ mod macos_trust {
         fn AXIsProcessTrusted() -> bool;
     }
 
+    #[link(name = "IOKit", kind = "framework")]
+    unsafe extern "C" {
+        fn IOHIDCheckAccess(request_type: u32) -> u32;
+    }
+
     pub fn is_trusted() -> bool {
         unsafe { AXIsProcessTrusted() }
+    }
+
+    /// True when Input Monitoring is granted. A preflight answer only: the
+    /// event tap is the authority, so this is reported, never enforced.
+    pub fn input_monitoring() -> bool {
+        // 1 = kIOHIDRequestTypeListenEvent, 0 = granted.
+        unsafe { IOHIDCheckAccess(1) == 0 }
+    }
+}
+
+/// What the OS says about the two macOS grants, for a message the user can act
+/// on. One line per grant, plus the exact setting to open.
+pub fn diagnose() -> String {
+    #[cfg(target_os = "macos")]
+    {
+        let trusted = macos_trust::is_trusted();
+        let monitoring = macos_trust::input_monitoring();
+        let mut out = String::new();
+        out.push_str(&format!(
+            "Accessibility: {}. Input Monitoring: {}.\n",
+            if trusted { "granted" } else { "NOT granted" },
+            if monitoring { "granted" } else { "NOT granted" }
+        ));
+        if !trusted {
+            out.push_str(
+                "Enable System Settings > Privacy & Security > Accessibility for the app that \
+                 runs clickloop (Terminal, iTerm, or the clickloop binary itself), then run again.\n",
+            );
+        } else if !monitoring {
+            out.push_str(
+                "Accessibility alone is enough for the stop key; if it is still dead, also add \
+                 the same app under Privacy & Security > Input Monitoring.\n",
+            );
+        }
+        out
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        String::from("This platform needs no permission for the stop key.\n")
     }
 }
 
@@ -262,6 +306,15 @@ impl Listener {
 /// The listener is passive: it never swallows a key, so a hotkey still reaches
 /// the focused app, and the stop key still does whatever it normally does.
 pub fn spawn_listener(listener: Arc<Listener>) -> std::thread::JoinHandle<bool> {
+    // The listener classifies key events only, so ask `rdev` for a keyboard
+    // mask instead of every event on the system. With the all-events mask the
+    // tap is woken for every mouse move, including each click this program
+    // posts, and macOS disables a tap that falls behind; a key-only mask keeps
+    // the tap cheap enough that the stop key survives a fast click run.
+    #[cfg(target_os = "macos")]
+    if std::env::var_os("KEYBOARD_ONLY").is_none() {
+        std::env::set_var("KEYBOARD_ONLY", "1");
+    }
     std::thread::spawn(move || {
         let handler = Arc::clone(&listener);
         let control = Arc::clone(&listener.control);

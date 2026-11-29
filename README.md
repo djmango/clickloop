@@ -53,6 +53,7 @@ Sequence options:
   --delay SECONDS      Seconds between cycles. Default: 0.
   --hotkey KEY         Run the sequence once per key press instead of repeating.
   --list-keys          Print every key name and stop.
+  --diagnose           Say whether the stop key can be heard here, then stop.
 
 Other:
   --dry-run            Print the actions, send no input.
@@ -92,10 +93,14 @@ key press, and the key also reaches the focused app.
 
 ## Platform notes
 
-**macOS** needs two grants for the terminal that runs it, under System Settings
-> Privacy & Security: **Accessibility** (to send input) and **Input Monitoring**
-(to hear the stop key). Without them macOS silently delivers nothing, so the
-tool checks Accessibility up front and says so.
+**macOS** needs **Accessibility** for the app that runs it (the terminal, or
+the binary itself), under System Settings > Privacy & Security >
+Accessibility. That one grant both sends input and lets a passive event tap
+hear the stop key, so Escape works with another app focused. **Input
+Monitoring** is only needed if the tap is still refused after Accessibility is
+granted; `clickloop --diagnose` prints which of the two the OS reports, plus
+the setting to open. macOS never prompts for a tap that was refused, so the
+diagnosis is the only signal you get.
 
 **Windows** needs no permission. Input is sent with `SendInput`; the stop key
 uses a low-level keyboard hook.

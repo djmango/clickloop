@@ -339,7 +339,7 @@ dependencies = [
 [[package]]
 name = "rdev"
 version = "0.6.0"
-source = "git+https://github.com/djmango/rdev?rev=7726a9b533df81c5763a80da21328e2ec50340ca#7726a9b533df81c5763a80da21328e2ec50340ca"
+source = "git+https://github.com/djmango/rdev?rev=8ff0f5703f020626ca03498cd63201145daf0aac#8ff0f5703f020626ca03498cd63201145daf0aac"
 dependencies = [
  "core-foundation",
  "core-foundation-sys",

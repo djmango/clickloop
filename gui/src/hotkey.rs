@@ -137,6 +137,13 @@ pub struct Router {
 impl Router {
     /// Starts the global listener. Call once, at app start.
     pub fn start(bindings: &Bindings) -> Self {
+        // The router classifies key events only; ask `rdev` for a keyboard mask
+        // so a click run does not flood the tap with mouse events and get it
+        // disabled by timeout.
+        #[cfg(target_os = "macos")]
+        if std::env::var_os("KEYBOARD_ONLY").is_none() {
+            std::env::set_var("KEYBOARD_ONLY", "1");
+        }
         let (tx, rx) = channel();
         let inner = Arc::new(Inner {
             start: Mutex::new(keys::parse_stroke(&bindings.start)),
