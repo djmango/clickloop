@@ -140,9 +140,11 @@ impl Router {
         // The router classifies key events only; ask `rdev` for a keyboard mask
         // so a click run does not flood the tap with mouse events and get it
         // disabled by timeout.
+        // SAFETY: no other thread reads the environment before the listener
+        // thread below is spawned, and this runs once at app start.
         #[cfg(target_os = "macos")]
         if std::env::var_os("KEYBOARD_ONLY").is_none() {
-            std::env::set_var("KEYBOARD_ONLY", "1");
+            unsafe { std::env::set_var("KEYBOARD_ONLY", "1") };
         }
         let (tx, rx) = channel();
         let inner = Arc::new(Inner {
