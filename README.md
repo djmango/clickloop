@@ -15,12 +15,15 @@ Two ways to use it: a command line tool, and a small window for the same thing.
 Both ship as one binary per platform.
 
 ```console
-$ clickloop
+$ clickloop --duration 5
 Sequence: press 1 x2, left-click. Runs for 5.0 seconds. Stop key: escape.
 Starting in 3.0 seconds. Focus the target window.
 ...
 Stopped: time limit reached. Cycles: 1284. Elapsed: 5.01 seconds.
 ```
+
+Run on its own, `clickloop` prints the help and sends nothing. A run starts only when you
+pass an option.
 
 ## Install
 

@@ -46,7 +46,9 @@ fn usage() {
 
 Repeats a sequence of key presses and mouse clicks.
 Works on macOS, Windows and Linux (X11).
-Default sequence: press 1, press 1, left-click at the pointer position.
+Run with no options, it prints this help and sends nothing: a run starts only when you
+pass at least one option. Defaults for a run: press 1, press 1, left-click at the pointer
+position, for 5 seconds.
 
 Safety options:
   --duration SECONDS   Stop after this time. Default: 5, or unlimited with --hotkey.
@@ -79,7 +81,9 @@ Other:
   -h, --help           Print this text.
 
 Examples:
-  clickloop                                # 5 seconds, then stop
+  clickloop                                # prints this help, sends nothing
+  clickloop --duration 5                   # the default run: 5 seconds, then stop
+  clickloop --dry-run                      # print the actions, send nothing
   clickloop --duration 30 --delay 0.2
   clickloop --actions "space*3,click" --stop-key f12
   clickloop --actions "(1,1,click)*5"      # a group, five times
@@ -120,7 +124,15 @@ fn note(message: &str) {
 }
 
 /// Parses the arguments, returning the options or the message to show.
+///
+/// No arguments at all is a request for help, never a run: a run sends real key presses and
+/// clicks into whatever window is focused, so it starts only when the person asked for it with
+/// at least one option (`--dry-run` is the gentlest). Typing the bare command to see what it
+/// does used to start a five second click run after a three second delay.
 pub fn parse_args(args: &[String]) -> Result<Outcome, String> {
+    if args.is_empty() {
+        return Ok(Outcome::Help);
+    }
     let mut options = Options::default();
     let mut index = 0;
 
@@ -636,6 +648,25 @@ mod tests {
         assert!(matches!(
             parse_args(&args(&["--list-keys"])),
             Ok(Outcome::ListKeys)
+        ));
+    }
+
+    /// The bare command prints help and starts nothing. Any option, the gentlest included,
+    /// is a request for a run with the defaults.
+    #[test]
+    fn no_arguments_is_help_and_an_option_is_a_run() {
+        assert!(matches!(parse_args(&args(&[])), Ok(Outcome::Help)));
+        match parse_args(&args(&["--dry-run"])) {
+            Ok(Outcome::Run(options)) => {
+                assert!(options.dry_run);
+                assert_eq!(options.duration, 5.0);
+                assert_eq!(options.sequence, "1,1,click");
+            }
+            _ => panic!("--dry-run alone is a run with the defaults"),
+        }
+        assert!(matches!(
+            parse_args(&args(&["--duration", "5"])),
+            Ok(Outcome::Run(_))
         ));
     }
 
