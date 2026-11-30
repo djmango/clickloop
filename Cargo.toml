@@ -49,6 +49,13 @@ name = "screenshot"
 path = "examples/screenshot.rs"
 required-features = ["visual-test"]
 
+# Proves the sequence field takes typing and backspace. It drives the real view,
+# so a broken focus path fails here instead of in someone's hands.
+[[example]]
+name = "typing"
+path = "examples/typing.rs"
+required-features = ["visual-test"]
+
 [profile.release]
 lto = true
 codegen-units = 1

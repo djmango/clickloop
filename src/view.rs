@@ -12,6 +12,7 @@ use crate::state::{
 use crate::store;
 use crate::theme::*;
 use gpui::prelude::*;
+use gpui::Focusable as _;
 use gpui::{
     Context, ElementId, Entity, IntoElement, MouseButton, Render, SharedString, Task, Window, div,
     px,
@@ -77,6 +78,16 @@ impl ClickloopWindow {
             _ticker: None,
             input: None,
         }
+    }
+
+    /// The sequence text the field currently holds. For the typing proof.
+    pub fn actions_for_test(&self) -> String {
+        self.form.actions.clone()
+    }
+
+    /// The entity behind the sequence field, once it has rendered.
+    pub fn input_for_test(&self) -> Option<Entity<EditableTextState>> {
+        self.input.clone()
     }
 
     /// A window pinned to a state, for screenshot rendering.
@@ -279,7 +290,11 @@ impl Render for ClickloopWindow {
         let state = EditableTextState::use_keyed_init(input_id, window, cx, move |_, _| {
             StringStorage::from(initial)
         });
+        // Focus the field once, the first time it renders, so a person can type
+        // straight away. Without this nothing holds focus, no input handler is
+        // installed, and every keystroke is dropped.
         if self.input.is_none() {
+            window.focus(&state.read(cx).focus_handle(cx), cx);
             self.input = Some(state.clone());
         }
         self.form.actions = state.read(cx).as_str().to_string();

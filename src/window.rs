@@ -6,9 +6,23 @@ use crate::hotkey::Router;
 use crate::theme;
 use crate::view::ClickloopWindow;
 
+/// Binds the sequence field's keys. Called once at startup, and by the typing
+/// proof, so the two cannot drift.
+pub fn install_bindings(cx: &mut App) {
+    cx.bind_keys(
+        gpui_elements::editable_text::actions::default_bindings().as_keybindings(Some(
+            gpui_elements::editable_text::actions::DEFAULT_INPUT_CONTEXT,
+        )),
+    );
+}
+
 /// Opens the window and runs until it closes.
 pub fn run() {
     gpui_platform::application().run(|cx: &mut App| {
+        // The field's key bindings are not global: backspace, arrows and the
+        // word deletes only work once they are bound for the input's key
+        // context. Without this a typo cannot be corrected.
+        install_bindings(cx);
         cx.activate(true);
         cx.on_window_closed(|cx, _| {
             if cx.windows().is_empty() {
