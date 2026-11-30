@@ -4,10 +4,10 @@
 //! engine, so the window stays responsive and a hotkey can stop it. The worker
 //! publishes progress as cheap atomics, which the window reads each frame.
 
-use clickloop::control::{Control, wait_seconds};
-use clickloop::keys;
-use clickloop::platform;
-use clickloop::sequence::{self, Action};
+use crate::control::{Control, wait_seconds};
+use crate::keys;
+use crate::platform;
+use crate::sequence::{self, Action};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -313,7 +313,7 @@ pub fn start(form: &Form) -> Result<RunHandle, String> {
 
 /// Keys a sequence will press, so the window can warn the hotkey listener
 /// about them and a run cannot trigger itself.
-pub fn sequence_keys(actions: &[Action]) -> Vec<clickloop::keys::Key> {
+pub fn sequence_keys(actions: &[Action]) -> Vec<crate::keys::Key> {
     actions
         .iter()
         .filter_map(|action| match action {

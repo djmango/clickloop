@@ -10,6 +10,21 @@ pub mod keys;
 pub mod platform;
 pub mod sequence;
 
+// The window. Compiled out when the `window` feature is off, so a headless
+// build is still possible without the whole GUI stack.
+#[cfg(feature = "window")]
+pub mod hotkey;
+#[cfg(feature = "window")]
+pub mod state;
+#[cfg(feature = "window")]
+pub mod store;
+#[cfg(feature = "window")]
+pub mod theme;
+#[cfg(feature = "window")]
+pub mod view;
+#[cfg(feature = "window")]
+pub mod window;
+
 pub use control::{Control, TriggerState};
 pub use keys::{key_names, parse_stroke, Stroke};
 pub use sequence::{describe, parse, Action};

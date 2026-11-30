@@ -8,8 +8,8 @@
 //! The listener never swallows a key: F5 still does whatever F5 normally does
 //! in the focused app.
 
-use clickloop::keys;
-use clickloop::keys::{Event, EventType, Key, listen};
+use crate::keys;
+use crate::keys::{Event, EventType, Key, listen};
 use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};

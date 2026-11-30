@@ -111,7 +111,7 @@ impl ClickloopWindow {
             );
         }
         progress.set_reason(reason);
-        let control = std::sync::Arc::new(clickloop::control::Control::new());
+        let control = std::sync::Arc::new(crate::control::Control::new());
         let since = if matches!(phase, Phase::Running | Phase::Counting) {
             Some(std::time::Instant::now() - elapsed)
         } else {

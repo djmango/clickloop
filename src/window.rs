@@ -1,17 +1,13 @@
-//! clickloop-gui: a small window over clickloop.
-
-mod hotkey;
-mod state;
-mod store;
-mod theme;
-mod view;
+//! The window: a small GPUI surface over the same engine.
 
 use gpui::prelude::*;
 use gpui::{App, Bounds, WindowBounds, WindowOptions, div, px, size};
-use hotkey::Router;
-use view::ClickloopWindow;
+use crate::hotkey::Router;
+use crate::theme;
+use crate::view::ClickloopWindow;
 
-fn main() {
+/// Opens the window and runs until it closes.
+pub fn run() {
     gpui_platform::application().run(|cx: &mut App| {
         cx.activate(true);
         cx.on_window_closed(|cx, _| {
@@ -39,7 +35,7 @@ fn main() {
                 // One global listener for the life of the app, so the hotkeys
                 // work whether or not this window has focus.
                 // Bindings come from disk, so a rebind survives a restart.
-                let router = Router::start(&store::load_bindings());
+                let router = Router::start(&crate::store::load_bindings());
                 cx.new(|cx| ClickloopWindow::new(router, cx))
             },
         )

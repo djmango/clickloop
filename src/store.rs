@@ -102,10 +102,10 @@ pub fn load_bindings() -> Bindings {
         }
     }
     // A binding that cannot be parsed would leave the hotkey dead, so fall back.
-    if clickloop::keys::parse_stroke(&bindings.start).is_none() {
+    if crate::keys::parse_stroke(&bindings.start).is_none() {
         bindings.start = Bindings::default().start;
     }
-    if clickloop::keys::parse_stroke(&bindings.stop).is_none() {
+    if crate::keys::parse_stroke(&bindings.stop).is_none() {
         bindings.stop = Bindings::default().stop;
     }
     bindings

@@ -42,12 +42,18 @@ jobs:
         with:
           targets: ${{ matrix.target }}
 
-      - name: Install X11 development headers (Linux)
+      # Both faces ship in this one binary, so the window's toolkit has to be
+      # installed too, not just rdev's X11 headers.
+      - name: Install the window toolkit and X11 headers (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libx11-dev libxtst-dev libxi-dev libxcb1-dev \
-            x11proto-dev libxext-dev pkg-config
+          sudo apt-get install -y build-essential pkg-config cmake \
+            libx11-dev libxtst-dev libxi-dev libxcb1-dev x11proto-dev libxext-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
+            libxcb-shape0-dev libxcb-xfixes0-dev libxcb-randr0-dev \
+            libxcb-xinput-dev libegl1-mesa-dev libgles2-mesa-dev \
+            libglib2.0-dev libfontconfig-dev
 
       - name: Build
         run: cargo build --release --target ${{ matrix.target }}
@@ -90,76 +96,9 @@ jobs:
             *.zip
             *.zip.sha256
 
-  gui:
-    name: window ${{ matrix.archive }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-latest
-            archive: clickloop-window-macos-arm64
-          - os: ubuntu-latest
-            archive: clickloop-window-linux-x64
-          - os: windows-latest
-            archive: clickloop-window-windows-x64
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install build dependencies (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config cmake \
-            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-dev \
-            libxcb-shape0-dev libxcb-xfixes0-dev libxcb-randr0-dev \
-            libxcb-xinput-dev libegl1-mesa-dev libgles2-mesa-dev \
-            libglib2.0-dev libfontconfig-dev libxtst-dev libxi-dev \
-            libxcb1-dev x11proto-dev libxext-dev
-
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: "1.95"
-
-      - name: Build the window
-        working-directory: gui
-        run: cargo build --release
-
-      - name: Package (Unix)
-        if: runner.os != 'Windows'
-        env:
-          ARCHIVE: ${{ matrix.archive }}
-        run: |
-          mkdir -p dist
-          cp gui/target/release/clickloop-gui dist/
-          cp README.md LICENSE dist/
-          tar -czf "$ARCHIVE.tar.gz" -C dist .
-          shasum -a 256 "$ARCHIVE.tar.gz" > "$ARCHIVE.tar.gz.sha256"
-
-      - name: Package (Windows)
-        if: runner.os == 'Windows'
-        env:
-          ARCHIVE: ${{ matrix.archive }}
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item "gui/target/release/clickloop-gui.exe" dist/
-          Copy-Item README.md LICENSE dist/
-          Compress-Archive -Path dist/* -DestinationPath "$env:ARCHIVE.zip"
-
-      - name: Upload artefacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.archive }}
-          path: |
-            *.tar.gz
-            *.tar.gz.sha256
-            *.zip
-
   publish:
     name: publish release
-    needs: [cli, gui]
+    needs: [cli]
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/')
     steps:

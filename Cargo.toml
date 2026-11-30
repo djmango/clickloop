@@ -15,6 +15,7 @@ categories = ["command-line-utilities"]
 name = "clickloop"
 path = "src/lib.rs"
 
+# One binary. No arguments opens the window; any argument is a command line run.
 [[bin]]
 name = "clickloop"
 path = "src/main.rs"
@@ -26,6 +27,27 @@ path = "src/main.rs"
 # Set CLICKLOOP_RDEV to a local checkout to build against an edit.
 rdev = { git = "https://github.com/djmango/rdev", rev = "8ff0f5703f020626ca03498cd63201145daf0aac" }
 ctrlc = "3.4"
+
+# The window. GPUI Community Edition is vendored under gpui-ce/ so a build needs
+# no network for it. x11: without a display-server feature GPUI panics at
+# startup on Linux.
+gpui = { path = "gpui-ce/crates/gpui", package = "gpui-ce", optional = true }
+gpui_platform = { path = "gpui-ce/crates/gpui_platform", package = "gpui_ce_platform", features = ["x11"], optional = true }
+gpui_elements = { path = "gpui-ce/crates/gpui_elements", package = "gpui_ce_elements", optional = true }
+
+[features]
+# On by default so a plain `cargo build` and a released binary both have the
+# window. A headless box can build with --no-default-features and get the CLI
+# alone.
+default = ["window"]
+window = ["dep:gpui", "dep:gpui_platform", "dep:gpui_elements"]
+# Screenshot capture for the README, through the real platform.
+visual-test = ["window", "gpui/test-support", "gpui_platform/test-support"]
+
+[[example]]
+name = "screenshot"
+path = "examples/screenshot.rs"
+required-features = ["visual-test"]
 
 [profile.release]
 lto = true

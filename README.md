@@ -11,8 +11,16 @@ system's own key code. The window is built with
 
 ![The clickloop window](docs/window.png)
 
-Two ways to use it: a command line tool, and a small window for the same thing.
-Both ship as one binary per platform.
+Two faces, one binary.
+
+```console
+$ clickloop                          # opens the window
+$ clickloop --duration 5 --actions "1,1,click"   # a command line run
+```
+
+Start it with no arguments and you get the window. Pass any option and you get a
+command line run. There is nothing else to install or find; both faces are the
+same executable.
 
 ```console
 $ clickloop --duration 5
@@ -22,8 +30,8 @@ Starting in 3.0 seconds. Focus the target window.
 Stopped: time limit reached. Cycles: 1284. Elapsed: 5.01 seconds.
 ```
 
-Run on its own, `clickloop` prints the help and sends nothing. A run starts only when you
-pass an option.
+A window runs a sequence only when you press start in it; a command line run
+starts only when you pass an option. Nothing is sent until then.
 
 ## Install
 
@@ -114,7 +122,7 @@ is not supported, because neither has a portable Wayland equivalent. X11 is what
 
 ## The window
 
-`clickloop-gui` is a small GPUI window over the same engine.
+Run `clickloop` with no arguments. The window is part of the same binary.
 
 - **F5 starts, F6 stops**, globally: the keys work whether or not the window has
   focus, because one passive listener runs for the life of the app. Click either
@@ -136,17 +144,20 @@ is not supported, because neither has a portable Wayland equivalent. X11 is what
 It is built with [GPUI Community Edition](https://github.com/gpui-ce/gpui-ce),
 vendored under `gpui-ce/` so the build needs no network beyond crates.io.
 
+It is on by default, so a plain build has both faces. A headless machine can
+build the command line alone:
+
 ```console
-$ cd gui && cargo build --release    # target/release/clickloop-gui
+$ cargo build --release --no-default-features   # no GUI stack, CLI only
 ```
 
-On Linux, GPUI needs the `x11` feature, which `gui/Cargo.toml` enables, and the
+On Linux the window needs the `x11` feature, which `Cargo.toml` enables, and the
 usual X11 development packages.
 
 To re-render the screenshots from the real view code:
 
 ```console
-$ cd gui && cargo run --example screenshot --features visual-test -- out.png idle
+$ cargo run --example screenshot --features visual-test -- out.png idle
 ```
 
 Pass `running`, `stopped`, `error`, `history` or `reference` for the other
