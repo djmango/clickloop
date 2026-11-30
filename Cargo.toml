@@ -45,6 +45,11 @@ window = ["dep:gpui", "dep:gpui_platform", "dep:gpui_elements"]
 visual-test = ["window", "gpui/test-support", "gpui_platform/test-support"]
 
 [[example]]
+name = "knobs"
+path = "examples/knobs.rs"
+required-features = ["visual-test"]
+
+[[example]]
 name = "screenshot"
 path = "examples/screenshot.rs"
 required-features = ["visual-test"]

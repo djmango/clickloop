@@ -13,7 +13,7 @@ use gpui::VisualTestAppContext as VisualContext;
 use clickloop::hotkey::{Bindings, Router};
 use clickloop::view::ClickloopWindow;
 use gpui::prelude::*;
-use gpui::{AppContext as _, IntoElement, Keystroke, Render, Window, div, px, size};
+use gpui::{div, px, size, AppContext as _, IntoElement, Keystroke, Render, Window};
 
 /// Wraps the view so it is the window's root and can be rendered.
 struct Host {
@@ -73,7 +73,10 @@ fn main() {
 
     let view = view.expect("view was created");
 
-    println!("initial:            {:?}", cx.update(|app| view.read(app).actions_for_test()));
+    println!(
+        "initial:            {:?}",
+        cx.update(|app| view.read(app).actions_for_test())
+    );
 
     // Is the field focused at all, and did the element install a handler?
     cx.update_window(window, |_, window, cx| {
@@ -92,7 +95,10 @@ fn main() {
     }
     let typed = cx.update(|app| {
         let form = view.read(app).actions_for_test();
-        let storage = view.read(app).input_for_test().map(|e| e.read(app).as_str().to_string());
+        let storage = view
+            .read(app)
+            .input_for_test()
+            .map(|e| e.read(app).as_str().to_string());
         println!("storage reads: {storage:?}");
         form
     });

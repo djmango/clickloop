@@ -68,7 +68,7 @@ pub const RADIUS_KEYCAP: f32 = 5.0;
 /// The window the layout is designed for. Its height is measured from the
 /// render: content plus the bottom padding, so nothing is ever clipped.
 pub const WINDOW_WIDTH: f32 = 440.0;
-pub const WINDOW_HEIGHT: f32 = 392.0;
+pub const WINDOW_HEIGHT: f32 = 484.0;
 
 /// The same colour with a different opacity.
 pub fn with_alpha(color: Rgba, alpha: f32) -> Rgba {

@@ -130,6 +130,13 @@ Run `clickloop` with no arguments. The window is part of the same binary.
 - **A progress bar with a prediction.** The bar fills as cycles complete, and the
   caption says how many of the expected cycles are done and how long is left.
   Before a run it says what the whole run will do, not just the sequence.
+- **The timing knobs are knobs.** Three steppers under the input: start delay,
+  how long to run, and the gap between cycles. Each one has `-` and `+` for a
+  nudge and takes a typed number when you want an exact value, so delaying a run
+  never means editing the sequence.
+- **The syntax is at the input.** Chips under the field insert `wait:0.5`, a
+  click, `*3` and `cmd+s` where the sequence is, and the caption underneath
+  translates whatever is in the box into plain words.
 - **One status, stated once.** The bar and its caption carry the state; there is
   no second place saying "ready".
 - **History.** The last three sequences sit under the bar, one click to restore,

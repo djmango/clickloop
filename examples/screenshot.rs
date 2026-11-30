@@ -10,24 +10,10 @@ use gpui::HeadlessAppContext as VisualContext;
 #[cfg(target_os = "macos")]
 use gpui::VisualTestAppContext as VisualContext;
 
-#[allow(dead_code)]
-#[path = "../src/hotkey.rs"]
-mod hotkey;
-#[allow(dead_code)]
-#[path = "../src/state.rs"]
-mod state;
-#[allow(dead_code)]
-#[path = "../src/store.rs"]
-mod store;
-#[allow(dead_code)]
-#[path = "../src/theme.rs"]
-mod theme;
-#[allow(dead_code)]
-#[path = "../src/view.rs"]
-mod view;
+use clickloop::{hotkey, state, theme, view};
 
 use gpui::prelude::*;
-use gpui::{AppContext as _, IntoElement, Render, Window, div, px, size};
+use gpui::{div, px, size, AppContext as _, IntoElement, Render, Window};
 use std::time::Duration;
 
 fn main() {

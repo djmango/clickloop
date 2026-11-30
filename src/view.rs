@@ -6,27 +6,19 @@
 
 use crate::hotkey::{Bindings, Router, Signal, Slot};
 use crate::state::{
-    self, Form, Phase, RunHandle, describe_actions as desc, format_duration, format_secs,
-    parse_seconds, start, valid_key,
+    self, describe_actions as desc, format_duration, format_secs, parse_seconds, start, valid_key,
+    Form, Phase, RunHandle,
 };
 use crate::store;
 use crate::theme::*;
 use gpui::prelude::*;
 use gpui::Focusable as _;
 use gpui::{
-    Context, ElementId, Entity, IntoElement, MouseButton, Render, SharedString, Task, Window, div,
-    px,
+    div, px, Context, ElementId, Entity, IntoElement, MouseButton, Render, SharedString, Task,
+    Window,
 };
-use gpui_elements::editable_text::{EditableTextState, StringStorage, text_input};
+use gpui_elements::editable_text::{text_input, EditableTextState, StringStorage};
 use std::time::Duration;
-
-/// Ready-made sequences, each one a working phrase.
-const PRESETS: &[(&str, &str)] = &[
-    ("Click", "click"),
-    ("Default", "1,1,click"),
-    ("Keys 1-2-3", "1,2,3"),
-    ("Repeat 5", "(1,1,click)*5"),
-];
 
 /// Which panel is open over the run screen.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -39,10 +31,10 @@ pub enum Panel {
 /// The reference, as rows of (token, meaning). One source for the whole table.
 const REFERENCE: &[(&str, &str)] = &[
     ("click", "left click where the pointer is"),
-    ("right-click", "right click"),
+    ("right-click", "the other mouse button, for context menus"),
     ("a  f5  space", "any key name, from --list-keys"),
     ("cmd+s", "a key with modifiers held"),
-    ("wait:0.5", "pause for half a second"),
+    ("wait:0.5", "pause here for half a second, mid-sequence"),
     ("1*3", "repeat one action three times"),
     ("(a,b)*4", "repeat a group as a unit"),
     ("((a,b)*2,c)*3", "groups nest and multiply"),
@@ -62,6 +54,57 @@ pub struct ClickloopWindow {
     since: Option<std::time::Instant>,
     _ticker: Option<Task<()>>,
     input: Option<Entity<EditableTextState>>,
+    /// Which number is open for typing, if any: a stepper is a shortcut, and
+    /// typing is the exact answer.
+    editing: Option<Numeric>,
+    /// The digits typed so far, kept as text so an empty box stays possible.
+    edit_buffer: String,
+    /// The entity behind whichever numeric box is open.
+    numeric_input: Option<Entity<EditableTextState>>,
+}
+
+/// The numbers a run is built from. Each one is a knob in the window.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Numeric {
+    /// Gap between cycles.
+    Delay,
+    /// Gap before the first cycle, so there is time to focus the target.
+    StartDelay,
+    /// How long the run lasts; zero means no limit.
+    Duration,
+}
+
+impl Numeric {
+    fn label(self) -> &'static str {
+        match self {
+            Numeric::Delay => "Between cycles",
+            Numeric::StartDelay => "Start delay",
+            Numeric::Duration => "Run for",
+        }
+    }
+
+    fn step(self) -> f64 {
+        match self {
+            Numeric::Duration => 5.0,
+            _ => 0.1,
+        }
+    }
+
+    fn read(self, form: &Form) -> f64 {
+        match self {
+            Numeric::Delay => form.delay,
+            Numeric::StartDelay => form.start_delay,
+            Numeric::Duration => form.duration,
+        }
+    }
+
+    fn write(self, form: &mut Form, value: f64) {
+        match self {
+            Numeric::Delay => form.delay = value,
+            Numeric::StartDelay => form.start_delay = value,
+            Numeric::Duration => form.duration = value,
+        }
+    }
 }
 
 impl ClickloopWindow {
@@ -77,7 +120,45 @@ impl ClickloopWindow {
             since: None,
             _ticker: None,
             input: None,
+            editing: None,
+            edit_buffer: String::new(),
+            numeric_input: None,
         }
+    }
+
+    /// A knob's value, for the controls proof.
+    pub fn numeric_for_test(&self, field: Numeric) -> f64 {
+        field.read(&self.form)
+    }
+
+    /// Nudges a knob the way its `+` pad does.
+    pub fn nudge_for_test(&mut self, field: Numeric, up: bool) {
+        let step = field.step();
+        let value = field.read(&self.form);
+        let next = if up {
+            value + step
+        } else {
+            (value - step).max(0.0)
+        };
+        field.write(&mut self.form, round_to_step(next, step));
+    }
+
+    /// Types a value into a knob and commits it, the way the box does.
+    pub fn type_numeric_for_test(&mut self, field: Numeric, text: &str) {
+        self.editing = Some(field);
+        self.edit_buffer = text.to_string();
+        self.commit_edit_for(field);
+    }
+
+    /// Inserts a snippet the way its chip does.
+    pub fn snippet_for_test(&mut self, snippet: &str) {
+        let mut text = self.form.actions.trim_end().to_string();
+        let modifier = snippet.starts_with('*') || snippet.starts_with(')');
+        if !text.is_empty() && !modifier && !text.ends_with(',') {
+            text.push(',');
+        }
+        text.push_str(snippet);
+        self.form.actions = text;
     }
 
     /// The sequence text the field currently holds. For the typing proof.
@@ -142,6 +223,9 @@ impl ClickloopWindow {
             since,
             _ticker: None,
             input: None,
+            editing: None,
+            edit_buffer: String::new(),
+            numeric_input: None,
         }
     }
 
@@ -297,6 +381,30 @@ impl Render for ClickloopWindow {
             window.focus(&state.read(cx).focus_handle(cx), cx);
             self.input = Some(state.clone());
         }
+
+        // The open number has its own field, created on demand and focused when
+        // it appears, for the same reason as the sequence box.
+        if let Some(field) = self.editing {
+            let name = match field {
+                Numeric::Delay => "numeric-delay",
+                Numeric::StartDelay => "numeric-start",
+                Numeric::Duration => "numeric-duration",
+            };
+            let seed = self.edit_buffer.clone();
+            let numeric = EditableTextState::use_keyed_init(
+                ElementId::from(name),
+                window,
+                cx,
+                move |_, _| StringStorage::from(seed),
+            );
+            if self.numeric_input.as_ref() != Some(&numeric) {
+                window.focus(&numeric.read(cx).focus_handle(cx), cx);
+                self.numeric_input = Some(numeric.clone());
+            }
+            self.edit_buffer = numeric.read(cx).as_str().to_string();
+        } else {
+            self.numeric_input = None;
+        }
         self.form.actions = state.read(cx).as_str().to_string();
 
         let theme = Theme::dark();
@@ -318,7 +426,7 @@ impl Render for ClickloopWindow {
                     .gap(px(13.0))
                     .child(header(&theme))
                     .child(self.hotkey_row(&theme, cx))
-                    .child(sequence_card(&theme, &state, &self.form, &self.error))
+                    .child(sequence_card(&theme, &state, &self.form, &self.error, cx))
                     .child(self.progress_band(&theme))
                     .child(self.recent_row(&theme, cx))
                     .child(div().flex_1())
@@ -373,19 +481,51 @@ fn header(theme: &Theme) -> impl IntoElement {
         )
 }
 
-/// A key name, drawn as a keycap so it reads as a key and not as prose.
-fn keycap(theme: &Theme, name: &str) -> impl IntoElement {
+/// A `-`/`+` pad inside a numeric control.
+fn stepper_button(
+    theme: &Theme,
+    glyph: &'static str,
+    cx: &mut Context<ClickloopWindow>,
+    on_click: impl Fn(&mut ClickloopWindow, &mut Context<ClickloopWindow>) + 'static,
+) -> impl IntoElement {
+    let theme_hover = theme.surface_hover;
+    let text = theme.text_dim;
     div()
-        .px(px(7.0))
-        .py(px(2.0))
-        .rounded(px(RADIUS_KEYCAP))
-        .bg(theme.surface)
-        .border_1()
-        .border_color(theme.line_strong)
-        .text_size(px(12.0))
-        .font_weight(gpui::FontWeight::MEDIUM)
-        .text_color(theme.text_dim)
-        .child(SharedString::from(name.to_string()))
+        .w(px(28.0))
+        .h(px(28.0))
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor_pointer()
+        .text_size(px(14.0))
+        .text_color(text)
+        .hover_style(move |style| style.bg(theme_hover))
+        .child(glyph)
+        .on_mouse_down(
+            gpui::MouseButton::Left,
+            cx.listener(move |this, _event, _window, cx| on_click(this, cx)),
+        )
+}
+
+/// Rounds to the nearest step so repeated nudges cannot drift into 0.30000004.
+fn round_to_step(value: f64, step: f64) -> f64 {
+    if step <= 0.0 {
+        return value;
+    }
+    (value / step).round() * step
+}
+
+/// A value without trailing zeros: 2 -> "2", 0.5 -> "0.5".
+fn trim_zeros(value: f64) -> String {
+    if (value - value.round()).abs() < f64::EPSILON {
+        format!("{}", value.round() as i64)
+    } else {
+        let mut text = format!("{value:.2}");
+        while text.ends_with('0') {
+            text.pop();
+        }
+        text
+    }
 }
 
 fn section_label(theme: &Theme, text: &'static str) -> impl IntoElement {
@@ -589,25 +729,39 @@ impl ClickloopWindow {
             .flex_col()
             .gap(px(10.0))
             .child(
+                // The knobs, as knobs. Each one is a stepper you can also type
+                // into, so delaying the whole run is one click away instead of
+                // something to look up in the syntax.
+                div()
+                    .flex()
+                    .items_end()
+                    .gap(px(10.0))
+                    .child(div().flex_1().child(self.numeric_control(
+                        theme,
+                        cx,
+                        Numeric::StartDelay,
+                    )))
+                    .child(
+                        div()
+                            .flex_1()
+                            .child(self.numeric_control(theme, cx, Numeric::Duration)),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .child(self.numeric_control(theme, cx, Numeric::Delay)),
+                    ),
+            )
+            .child(
                 div()
                     .flex()
                     .items_center()
                     .justify_between()
                     .child(
                         div()
-                            .flex()
-                            .items_center()
-                            .gap(px(8.0))
-                            .child(self.settings_chip(theme, "DELAY", format_secs(self.form.delay)))
-                            .child(self.settings_chip(
-                                theme,
-                                "FOR",
-                                if self.form.duration > 0.0 {
-                                    format_secs(self.form.duration)
-                                } else {
-                                    "no limit".to_string()
-                                },
-                            )),
+                            .text_size(px(10.5))
+                            .text_color(theme.text_faint)
+                            .child(SharedString::from(self.per_cycle_note())),
                     )
                     .child(
                         div()
@@ -644,31 +798,225 @@ impl ClickloopWindow {
                     .cursor_pointer()
                     .hover_style(move |style| style.bg(theme.accent_hover))
                     .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _, _, cx| {
-                            if this.live() {
+                        gpui::MouseButton::Left,
+                        cx.listener(move |this, _event, _window, cx| {
+                            if live {
                                 this.stop_run(cx);
                             } else {
                                 this.start_run(cx);
                             }
+                            cx.notify();
                         }),
                     )
                     .child(if live { "Stop" } else { "Run" }),
             )
     }
 
-    fn settings_chip(&self, theme: &Theme, label: &'static str, value: String) -> impl IntoElement {
+    /// Says what the delay means for the whole sequence, so nobody has to work
+    /// out whether it applies per action or per cycle.
+    fn per_cycle_note(&self) -> String {
+        // One line, and it answers the two questions the numbers raise: when
+        // each one applies, and what a zero means.
+        let when = if self.form.start_delay <= 0.0 {
+            "Runs at once.".to_string()
+        } else {
+            format!(
+                "Waits {} before the first cycle.",
+                format_secs(self.form.start_delay)
+            )
+        };
+        let gap = if self.form.delay <= 0.0 {
+            "Then 0s between cycles, so it repeats back to back.".to_string()
+        } else {
+            format!(
+                "Then {} between cycles, which is where a pause goes.",
+                format_secs(self.form.delay)
+            )
+        };
+        format!("{when} {gap}")
+    }
+
+    /// One number as a real control: `-`, the value (click to type it), `+`.
+    /// A stepper covers the common nudge; typing covers the exact answer.
+    fn numeric_control(
+        &self,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+        field: Numeric,
+    ) -> impl IntoElement {
+        let value = field.read(&self.form);
+        let text = if field == Numeric::Duration && value <= 0.0 {
+            "no limit".to_string()
+        } else {
+            format_secs(value)
+        };
+        let display = if self.editing == Some(field) {
+            if self.edit_buffer.is_empty() {
+                "\u{200b}".to_string()
+            } else {
+                self.edit_buffer.clone()
+            }
+        } else {
+            text
+        };
+        let open = self.editing == Some(field);
         div()
             .flex()
-            .items_center()
-            .gap(px(5.0))
-            .child(section_label(theme, label))
+            .flex_col()
+            .gap(px(4.0))
             .child(
                 div()
-                    .text_size(px(12.0))
-                    .text_color(theme.text_dim)
-                    .child(SharedString::from(value)),
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(
+                        div()
+                            .text_size(px(11.0))
+                            .font_weight(gpui::FontWeight::MEDIUM)
+                            .text_color(theme.text_dim)
+                            .child(field.label()),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(9.5))
+                            .text_color(theme.text_faint)
+                            .child(format!("{} steps", format_secs(field.step()))),
+                    ),
             )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .rounded(px(RADIUS_CARD))
+                    .bg(theme.surface)
+                    .border_1()
+                    .border_color(if open { theme.accent } else { theme.line })
+                    .child(stepper_button(theme, "\u{2212}", cx, move |this, cx| {
+                        let next = (field.read(&this.form) - field.step()).max(0.0);
+                        field.write(&mut this.form, round_to_step(next, field.step()));
+                        this.editing = None;
+                        cx.notify();
+                    }))
+                    .child(
+                        div()
+                            .flex_1()
+                            .h(px(28.0))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor_pointer()
+                            .on_mouse_down(
+                                gpui::MouseButton::Left,
+                                cx.listener(move |this, _event, _window, cx| {
+                                    // Opening the box seeds it with the current
+                                    // value, so a nudge is a starting point and
+                                    // a typed number is the exact answer.
+                                    this.editing = Some(field);
+                                    this.edit_buffer = if field.read(&this.form) <= 0.0 {
+                                        String::new()
+                                    } else {
+                                        trim_zeros(field.read(&this.form))
+                                    };
+                                    this.commit_edit_for(field);
+                                    cx.notify();
+                                }),
+                            )
+                            .child(if open {
+                                // While open the number is a text field, so the
+                                // caret, selection and backspace all work the
+                                // way they do in the sequence box.
+                                self.numeric_field(theme, cx, field).into_any_element()
+                            } else {
+                                div()
+                                    .text_size(px(13.0))
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .text_color(theme.text_dim)
+                                    .child(SharedString::from(display))
+                                    .into_any_element()
+                            }),
+                    )
+                    .child(stepper_button(theme, "+", cx, move |this, cx| {
+                        let next = field.read(&this.form) + field.step();
+                        field.write(&mut this.form, round_to_step(next, field.step()));
+                        this.editing = None;
+                        cx.notify();
+                    })),
+            )
+    }
+
+    /// The typed number, as a real text field so editing behaves normally.
+    fn numeric_field(
+        &self,
+        theme: &Theme,
+        cx: &mut Context<Self>,
+        field: Numeric,
+    ) -> gpui::AnyElement {
+        let name = match field {
+            Numeric::Delay => "numeric-delay",
+            Numeric::StartDelay => "numeric-start",
+            Numeric::Duration => "numeric-duration",
+        };
+        let id = ElementId::from(name);
+        let Some(state) = self.numeric_input.clone() else {
+            return div().into_any_element();
+        };
+        div()
+            .px(px(6.0))
+            .child(
+                text_input(id)
+                    .state(state.downgrade())
+                    .caret_blink_interval_500ms()
+                    .placeholder_color(theme.text_faint)
+                    .text_color(theme.text)
+                    .text_size(px(13.0))
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .w_full(),
+            )
+            .on_key_down(
+                cx.listener(move |this, event: &gpui::KeyDownEvent, _window, cx| {
+                    // Enter or Escape commits; the buffer is read from the field.
+                    let key = event.keystroke.key.as_str();
+                    if key == "enter" || key == "escape" {
+                        this.commit_edit_for(field);
+                        cx.notify();
+                    }
+                }),
+            )
+            .into_any_element()
+    }
+
+    /// Appends a snippet to the sequence, with a comma when one is needed, and
+    /// leaves the caret at the end.
+    fn insert_snippet(&mut self, snippet: &str, cx: &mut Context<Self>) {
+        let mut text = self.form.actions.trim_end().to_string();
+        // A repeat count and a chord modify what is already there; everything
+        // else is another action, so it needs separating.
+        let modifier = snippet.starts_with('*') || snippet.starts_with(')');
+        if !text.is_empty() && !modifier && !text.ends_with(',') {
+            text.push(',');
+        }
+        text.push_str(snippet);
+        self.form.actions = text;
+        // The field owns the text, so write it back through the entity.
+        if let Some(input) = &self.input {
+            input.update(cx, |state, cx| {
+                state.emplace(&self.form.actions.clone(), cx)
+            });
+            cx.notify();
+        }
+    }
+
+    /// Turns the typed digits into the value. An empty box or nonsense leaves
+    /// the number alone rather than silently zeroing it.
+    fn commit_edit_for(&mut self, field: Numeric) {
+        let trimmed = self.edit_buffer.trim().to_string();
+        if let Ok(value) = trimmed.parse::<f64>() {
+            if value.is_finite() && value >= 0.0 {
+                field.write(&mut self.form, round_to_step(value, 0.05));
+            }
+        }
+        self.editing = None;
+        self.edit_buffer.clear();
     }
 
     fn panel_header(&self, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement {
@@ -784,25 +1132,24 @@ impl ClickloopWindow {
             }
         }
     }
-
-    fn panel_footer(&self, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement {
-        let _ = theme;
-        let _ = cx;
-        div().flex().items_center().gap(px(6.0)).child(
-            div()
-                .text_size(px(10.5))
-                .text_color(theme.text_faint)
-                .child("Keys: click, right-click, wait:0.5, a name from --list-keys"),
-        )
-    }
 }
 
 /// The editable sequence, and one line saying what it does or what is wrong.
+/// The snippets worth one click. This is the syntax, where it is needed.
+const SNIPPETS: &[(&str, &str)] = &[
+    ("wait:0.5", "pause"),
+    ("click", "left"),
+    ("right-click", "right"),
+    ("*3", "repeat"),
+    ("cmd+s", "chord"),
+];
+
 fn sequence_card(
     theme: &Theme,
     state: &Entity<EditableTextState>,
     form: &Form,
     error: &Option<String>,
+    cx: &mut Context<ClickloopWindow>,
 ) -> impl IntoElement {
     // An error is stated once, in the progress caption, so it is not repeated
     // here; this line only describes a sequence that parsed.
@@ -846,6 +1193,41 @@ fn sequence_card(
                     theme.danger
                 })
                 .child(SharedString::from(description)),
+        )
+        .child(
+            // Clicking adds the snippet to the sequence, so the way to add a
+            // wait is a button rather than something to remember.
+            div()
+                .flex()
+                .flex_row()
+                .gap(px(5.0))
+                .children(SNIPPETS.iter().map(|(token, what)| {
+                    let token = *token;
+                    let label = format!("{token}  {what}");
+                    div()
+                        .id(SharedString::from(format!("snippet-{token}")))
+                        .px(px(7.0))
+                        .py(px(3.0))
+                        .rounded(px(5.0))
+                        .bg(theme.surface)
+                        .border_1()
+                        .border_color(theme.line)
+                        .text_size(px(10.0))
+                        .text_color(theme.text_dim)
+                        .whitespace_nowrap()
+                        .flex_shrink_0()
+                        .cursor_pointer()
+                        .hover_style(move |style| {
+                            style.text_color(theme.text).border_color(theme.line_strong)
+                        })
+                        .child(SharedString::from(label))
+                        .on_mouse_down(
+                            gpui::MouseButton::Left,
+                            cx.listener(move |this, _event, _window, cx| {
+                                this.insert_snippet(token, cx);
+                            }),
+                        )
+                })),
         )
 }
 

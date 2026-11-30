@@ -9,8 +9,8 @@
 //! in the focused app.
 
 use crate::keys;
-use crate::keys::{Event, EventType, Key, listen};
-use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
+use crate::keys::{listen, Event, EventType, Key};
+use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 

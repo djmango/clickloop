@@ -4,7 +4,7 @@
 //! engine, so the window stays responsive and a hotkey can stop it. The worker
 //! publishes progress as cheap atomics, which the window reads each frame.
 
-use crate::control::{Control, wait_seconds};
+use crate::control::{wait_seconds, Control};
 use crate::keys;
 use crate::platform;
 use crate::sequence::{self, Action};

@@ -1,10 +1,10 @@
 //! The window: a small GPUI surface over the same engine.
 
-use gpui::prelude::*;
-use gpui::{App, Bounds, WindowBounds, WindowOptions, div, px, size};
 use crate::hotkey::Router;
 use crate::theme;
 use crate::view::ClickloopWindow;
+use gpui::prelude::*;
+use gpui::{div, px, size, App, Bounds, WindowBounds, WindowOptions};
 
 /// Binds the sequence field's keys. Called once at startup, and by the typing
 /// proof, so the two cannot drift.
